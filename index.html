@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Labor Hours Tracker</title>
+
+  <!-- Bootstrap from CDN, no integrity attributes -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    :root {
+      --app-bg: #f6f7fb;
+      --card-radius: 1.25rem;
+      --soft-shadow: 0 0.75rem 2rem rgba(20, 24, 40, 0.08);
+    }
+
+    body {
+      background: var(--app-bg);
+      min-height: 100vh;
+      padding-bottom: 5.5rem;
+    }
+
+    .app-shell {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    .hero-card {
+      background: linear-gradient(135deg, #0d6efd 0%, #084298 100%);
+      color: #fff;
+      border-radius: 0 0 2rem 2rem;
+      box-shadow: var(--soft-shadow);
+    }
+
+    .app-card {
+      border: 0;
+      border-radius: var(--card-radius);
+      box-shadow: var(--soft-shadow);
+    }
+
+    .timer-display {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      font-size: clamp(2.3rem, 12vw, 5rem);
+      line-height: 1;
+    }
+
+    .sticky-actions {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(246, 247, 251, 0.94);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid rgba(0, 0, 0, 0.08);
+      z-index: 1030;
+    }
+
+    .customer-badge {
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .entry-row {
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      padding: 0.9rem 0;
+    }
+
+    .entry-row:last-child {
+      border-bottom: 0;
+    }
+
+    .small-muted {
+      color: #6c757d;
+      font-size: 0.9rem;
+    }
+
+    .nav-pills .nav-link {
+      border-radius: 999px;
+    }
+
+    .required-dot::after {
+      content: " *";
+      color: #dc3545;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    @media (min-width: 768px) {
+      body {
+        padding-bottom: 2rem;
+      }
+
+      .hero-card {
+        border-radius: 0 0 2.5rem 2.5rem;
+      }
+
+      .sticky-actions {
+        position: static;
+        background: transparent;
+        border-top: 0;
+        backdrop-filter: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero-card p-4 mb-4">
+      <div class="d-flex align-items-center justify-content-between gap-3">
+        <div>
+          <div class="text-white-50 small text-uppercase fw-semibold">Mobile Labor Tracker</div>
+          <h1 class="h3 mb-1">Track billable hours</h1>
+          <p class="mb-0 text-white-50">Choose a customer, select labor billing, start the timer, and save the job.</p>
+        </div>
+        <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center" style="width:56px;height:56px;">
+          <i class="bi bi-stopwatch fs-2"></i>
+        </div>
+      </div>
+    </header>
+
+    <main class="px-3 px-md-4">
+      <ul class="nav nav-pills nav-fill gap-2 mb-3" id="mainTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" id="timer-tab" data-bs-toggle="pill" data-bs-target="#timerPane" type="button" role="tab">Timer</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="customers-tab" data-bs-toggle="pill" data-bs-target="#customersPane" type="button" role="tab">Customers</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="history-tab" data-bs-toggle="pill" data-bs-target="#historyPane" type="button" role="tab">History</button>
+        </li>
+      </ul>
+
+      <div class="tab-content">
+        <section class="tab-pane fade show active" id="timerPane" role="tabpanel" aria-labelledby="timer-tab">
+          <div class="card app-card mb-3">
+            <div class="card-body p-3 p-md-4">
+              <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                <div>
+                  <h2 class="h5 mb-1">Current Job</h2>
+                  <div id="runningStatus" class="small-muted">No timer running</div>
+                </div>
+                <span id="activeCustomerBadge" class="badge rounded-pill text-bg-light customer-badge">No customer selected</span>
+              </div>
+
+              <div class="text-center py-3">
+                <div id="timerDisplay" class="timer-display fw-bold">00:00:00</div>
+                <div id="timerSubtext" class="small-muted mt-2">Ready to start</div>
+              </div>
+
+              <form id="timerForm" class="row g-3 mt-1">
+                <div class="col-12">
+                  <label for="customerSelect" class="form-label required-dot">Customer</label>
+                  <select id="customerSelect" class="form-select" required></select>
+                  <div class="form-text">Add customer profiles from the Customers tab.</div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label for="billingTo" class="form-label required-dot">Billing category</label>
+                  <input id="billingTo" class="form-control" placeholder="Example: On-site labor, diagnostics, install" required>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label for="laborRate" class="form-label required-dot">Labor rate / cost</label>
+                  <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input id="laborRate" type="number" min="0" step="0.01" class="form-control" placeholder="95.00" required>
+                    <span class="input-group-text">/ hr</span>
+                  </div>
+                </div>
+
+                <div class="col-12">
+                  <label for="jobNotes" class="form-label">Notes</label>
+                  <textarea id="jobNotes" class="form-control" rows="2" placeholder="Optional job notes"></textarea>
+                </div>
+
+                <div id="manualTimePanel" class="col-12 d-none">
+                  <div class="alert alert-info mb-0">
+                    <div class="fw-semibold mb-2"><i class="bi bi-pencil-square me-1"></i> Manual time correction</div>
+                    <div class="row g-2">
+                      <div class="col-12 col-md-6">
+                        <label for="manualStart" class="form-label">Start time</label>
+                        <input id="manualStart" type="datetime-local" class="form-control">
+                      </div>
+                      <div class="col-12 col-md-6">
+                        <label for="manualEnd" class="form-label">End time</label>
+                        <input id="manualEnd" type="datetime-local" class="form-control">
+                      </div>
+                    </div>
+                    <div class="form-text">Use this if you forgot to start or stop the timer. Leave end time blank while the timer is running.</div>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="sticky-actions p-3 px-md-0">
+            <div class="app-shell px-md-4">
+              <div class="d-grid gap-2 d-md-flex">
+                <button id="startBtn" class="btn btn-success btn-lg flex-fill">
+                  <i class="bi bi-play-fill me-1"></i> Start Time
+                </button>
+                <button id="stopBtn" class="btn btn-danger btn-lg flex-fill d-none">
+                  <i class="bi bi-stop-fill me-1"></i> End Time
+                </button>
+                <button id="manualBtn" class="btn btn-outline-primary btn-lg flex-fill d-none">
+                  <i class="bi bi-clock-history me-1"></i> Edit Times
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade" id="customersPane" role="tabpanel" aria-labelledby="customers-tab">
+          <div class="card app-card mb-3">
+            <div class="card-body p-3 p-md-4">
+              <h2 class="h5 mb-3">Customer Profile</h2>
+              <form id="customerForm" class="row g-3">
+                <input type="hidden" id="editingCustomerId">
+                <div class="col-12 col-md-6">
+                  <label for="customerName" class="form-label required-dot">Customer name</label>
+                  <input id="customerName" class="form-control" required placeholder="Customer or company name">
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="customerPhone" class="form-label">Phone</label>
+                  <input id="customerPhone" class="form-control" inputmode="tel" placeholder="555-555-5555">
+                </div>
+                <div class="col-12">
+                  <label for="customerAddress" class="form-label">Address</label>
+                  <input id="customerAddress" class="form-control" placeholder="Street, city, state">
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="defaultRate" class="form-label">Default labor rate</label>
+                  <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input id="defaultRate" type="number" min="0" step="0.01" class="form-control" placeholder="95.00">
+                    <span class="input-group-text">/ hr</span>
+                  </div>
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="defaultBilling" class="form-label">Default billing category</label>
+                  <input id="defaultBilling" class="form-control" placeholder="Example: Labor">
+                </div>
+                <div class="col-12">
+                  <label for="customerNotes" class="form-label">Customer notes</label>
+                  <textarea id="customerNotes" class="form-control" rows="2" placeholder="Gate codes, contact details, preferences"></textarea>
+                </div>
+                <div class="col-12 d-grid d-md-flex gap-2">
+                  <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i> Save Customer</button>
+                  <button class="btn btn-outline-secondary" type="button" id="resetCustomerFormBtn">Clear</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card app-card">
+            <div class="card-body p-3 p-md-4">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">Saved Customers</h2>
+                <span id="customerCount" class="badge text-bg-secondary">0</span>
+              </div>
+              <div id="customerList" class="mt-2"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade" id="historyPane" role="tabpanel" aria-labelledby="history-tab">
+          <div class="card app-card mb-3">
+            <div class="card-body p-3 p-md-4">
+              <div class="d-flex flex-column flex-md-row justify-content-between gap-2 mb-3">
+                <div>
+                  <h2 class="h5 mb-1">Work History</h2>
+                  <div id="historySummary" class="small-muted">No saved entries yet.</div>
+                </div>
+                <div class="d-grid d-md-flex gap-2">
+                  <button id="exportCsvBtn" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i> Export CSV</button>
+                  <button id="clearHistoryBtn" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i> Clear History</button>
+                </div>
+              </div>
+              <div id="historyList"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-container position-fixed top-0 start-50 translate-middle-x p-3">
+    <div id="appToast" class="toast align-items-center text-bg-dark border-0" role="alert" aria-live="assertive" aria-atomic="true">
+      <div class="d-flex">
+        <div id="toastMessage" class="toast-body">Saved.</div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    const STORAGE_KEYS = {
+      customers: 'laborTracker.customers.v1',
+      entries: 'laborTracker.entries.v1',
+      activeTimer: 'laborTracker.activeTimer.v1'
+    };
+
+    const state = {
+      customers: loadJson(STORAGE_KEYS.customers, []),
+      entries: loadJson(STORAGE_KEYS.entries, []),
+      activeTimer: loadJson(STORAGE_KEYS.activeTimer, null),
+      tickInterval: null
+    };
+
+    const els = {
+      customerSelect: document.getElementById('customerSelect'),
+      billingTo: document.getElementById('billingTo'),
+      laborRate: document.getElementById('laborRate'),
+      jobNotes: document.getElementById('jobNotes'),
+      timerDisplay: document.getElementById('timerDisplay'),
+      timerSubtext: document.getElementById('timerSubtext'),
+      runningStatus: document.getElementById('runningStatus'),
+      activeCustomerBadge: document.getElementById('activeCustomerBadge'),
+      startBtn: document.getElementById('startBtn'),
+      stopBtn: document.getElementById('stopBtn'),
+      manualBtn: document.getElementById('manualBtn'),
+      manualTimePanel: document.getElementById('manualTimePanel'),
+      manualStart: document.getElementById('manualStart'),
+      manualEnd: document.getElementById('manualEnd'),
+      customerForm: document.getElementById('customerForm'),
+      editingCustomerId: document.getElementById('editingCustomerId'),
+      customerName: document.getElementById('customerName'),
+      customerPhone: document.getElementById('customerPhone'),
+      customerAddress: document.getElementById('customerAddress'),
+      defaultRate: document.getElementById('defaultRate'),
+      defaultBilling: document.getElementById('defaultBilling'),
+      customerNotes: document.getElementById('customerNotes'),
+      resetCustomerFormBtn: document.getElementById('resetCustomerFormBtn'),
+      customerList: document.getElementById('customerList'),
+      customerCount: document.getElementById('customerCount'),
+      historyList: document.getElementById('historyList'),
+      historySummary: document.getElementById('historySummary'),
+      exportCsvBtn: document.getElementById('exportCsvBtn'),
+      clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+      toast: document.getElementById('appToast'),
+      toastMessage: document.getElementById('toastMessage')
+    };
+
+    document.addEventListener('DOMContentLoaded', init);
+
+    function init() {
+      seedExampleCustomerIfEmpty();
+      renderAll();
+      wireEvents();
+      restoreActiveTimerUi();
+      startTicker();
+    }
+
+    function wireEvents() {
+      els.customerSelect.addEventListener('change', handleCustomerChange);
+      els.startBtn.addEventListener('click', startTimer);
+      els.stopBtn.addEventListener('click', stopTimer);
+      els.manualBtn.addEventListener('click', () => els.manualTimePanel.classList.toggle('d-none'));
+      els.customerForm.addEventListener('submit', saveCustomer);
+      els.resetCustomerFormBtn.addEventListener('click', resetCustomerForm);
+      els.exportCsvBtn.addEventListener('click', exportCsv);
+      els.clearHistoryBtn.addEventListener('click', clearHistory);
+
+      [els.manualStart, els.manualEnd].forEach(input => {
+        input.addEventListener('change', () => {
+          if (state.activeTimer) {
+            updateTimerFromManualInputs();
+          }
+        });
+      });
+    }
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (error) {
+        console.warn('Could not load storage key:', key, error);
+        return fallback;
+      }
+    }
+
+    function saveJson(key, value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function uid() {
+      return crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+    }
+
+    function seedExampleCustomerIfEmpty() {
+      if (state.customers.length) return;
+      state.customers.push({
+        id: uid(),
+        name: 'Sample Customer',
+        phone: '',
+        address: '',
+        defaultRate: '95.00',
+        defaultBilling: 'Labor',
+        notes: ''
+      });
+      saveJson(STORAGE_KEYS.customers, state.customers);
+    }
+
+    function renderAll() {
+      renderCustomerSelect();
+      renderCustomers();
+      renderHistory();
+    }
+
+    function renderCustomerSelect() {
+      const previous = els.customerSelect.value;
+      els.customerSelect.innerHTML = '';
+
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Choose a customer';
+      els.customerSelect.appendChild(placeholder);
+
+      state.customers
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach(customer => {
+          const option = document.createElement('option');
+          option.value = customer.id;
+          option.textContent = customer.name;
+          els.customerSelect.appendChild(option);
+        });
+
+      if (state.activeTimer && customerExists(state.activeTimer.customerId)) {
+        els.customerSelect.value = state.activeTimer.customerId;
+      } else if (customerExists(previous)) {
+        els.customerSelect.value = previous;
+      }
+    }
+
+    function renderCustomers() {
+      els.customerCount.textContent = state.customers.length;
+
+      if (!state.customers.length) {
+        els.customerList.innerHTML = '<div class="text-center small-muted py-4">No customers saved yet.</div>';
+        return;
+      }
+
+      els.customerList.innerHTML = state.customers
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(customer => `
+          <div class="entry-row">
+            <div class="d-flex justify-content-between gap-3">
+              <div class="min-w-0">
+                <div class="fw-semibold">${escapeHtml(customer.name)}</div>
+                <div class="small-muted">${escapeHtml(customer.phone || 'No phone')} ${customer.address ? '· ' + escapeHtml(customer.address) : ''}</div>
+                <div class="small-muted">Default: ${escapeHtml(customer.defaultBilling || 'None')} ${customer.defaultRate ? '· $' + Number(customer.defaultRate).toFixed(2) + '/hr' : ''}</div>
+              </div>
+              <div class="d-flex flex-column gap-2">
+                <button class="btn btn-outline-primary btn-sm" onclick="editCustomer('${customer.id}')">Edit</button>
+                <button class="btn btn-outline-danger btn-sm" onclick="deleteCustomer('${customer.id}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    function renderHistory() {
+      if (!state.entries.length) {
+        els.historySummary.textContent = 'No saved entries yet.';
+        els.historyList.innerHTML = '<div class="text-center small-muted py-4">Completed work entries will show here.</div>';
+        return;
+      }
+
+      const totalHours = state.entries.reduce((sum, entry) => sum + entry.hours, 0);
+      const totalCost = state.entries.reduce((sum, entry) => sum + entry.total, 0);
+      els.historySummary.textContent = `${state.entries.length} entries · ${totalHours.toFixed(2)} hours · $${totalCost.toFixed(2)} total`;
+
+      els.historyList.innerHTML = state.entries
+        .slice()
+        .sort((a, b) => new Date(b.startIso) - new Date(a.startIso))
+        .map(entry => `
+          <div class="entry-row">
+            <div class="d-flex justify-content-between gap-3 align-items-start">
+              <div>
+                <div class="fw-semibold">${escapeHtml(entry.customerName)}</div>
+                <div class="small-muted">${formatDateTime(entry.startIso)} → ${formatDateTime(entry.endIso)}</div>
+                <div class="small-muted">${escapeHtml(entry.billingTo)} · ${entry.hours.toFixed(2)} hrs · $${Number(entry.rate).toFixed(2)}/hr</div>
+                ${entry.notes ? `<div class="mt-1">${escapeHtml(entry.notes)}</div>` : ''}
+              </div>
+              <div class="text-end">
+                <div class="fw-bold">$${entry.total.toFixed(2)}</div>
+                <button class="btn btn-outline-danger btn-sm mt-2" onclick="deleteEntry('${entry.id}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    function handleCustomerChange() {
+      const customer = getSelectedCustomer();
+      if (!customer || state.activeTimer) return;
+
+      if (customer.defaultRate) els.laborRate.value = customer.defaultRate;
+      if (customer.defaultBilling) els.billingTo.value = customer.defaultBilling;
+      els.activeCustomerBadge.textContent = customer.name;
+    }
+
+    function startTimer() {
+      if (state.activeTimer) {
+        showToast('A timer is already running.');
+        return;
+      }
+
+      const customer = getSelectedCustomer();
+      const billingTo = els.billingTo.value.trim();
+      const rate = Number(els.laborRate.value);
+
+      if (!customer) return showToast('Choose a customer first.');
+      if (!billingTo) return showToast('Enter what the labor is billed to.');
+      if (!Number.isFinite(rate) || rate < 0) return showToast('Enter a valid labor rate.');
+
+      const now = new Date();
+      state.activeTimer = {
+        customerId: customer.id,
+        customerName: customer.name,
+        billingTo,
+        rate,
+        notes: els.jobNotes.value.trim(),
+        startIso: now.toISOString()
+      };
+
+      saveJson(STORAGE_KEYS.activeTimer, state.activeTimer);
+      els.manualStart.value = toDatetimeLocal(now);
+      els.manualEnd.value = '';
+      restoreActiveTimerUi();
+      showToast('Timer started. You can close your browser and return later.');
+    }
+
+    function stopTimer() {
+      if (!state.activeTimer) return;
+
+      const manualStart = parseLocalDatetime(els.manualStart.value);
+      const manualEnd = parseLocalDatetime(els.manualEnd.value);
+      const start = manualStart || new Date(state.activeTimer.startIso);
+      const end = manualEnd || new Date();
+
+      if (end <= start) {
+        showToast('End time must be after start time.');
+        return;
+      }
+
+      const hours = (end - start) / 36e5;
+      const entry = {
+        id: uid(),
+        customerId: state.activeTimer.customerId,
+        customerName: state.activeTimer.customerName,
+        billingTo: els.billingTo.value.trim() || state.activeTimer.billingTo,
+        rate: Number(els.laborRate.value) || Number(state.activeTimer.rate),
+        notes: els.jobNotes.value.trim(),
+        startIso: start.toISOString(),
+        endIso: end.toISOString(),
+        hours,
+        total: hours * (Number(els.laborRate.value) || Number(state.activeTimer.rate))
+      };
+
+      state.entries.push(entry);
+      saveJson(STORAGE_KEYS.entries, state.entries);
+
+      state.activeTimer = null;
+      localStorage.removeItem(STORAGE_KEYS.activeTimer);
+
+      els.manualTimePanel.classList.add('d-none');
+      els.manualStart.value = '';
+      els.manualEnd.value = '';
+      els.jobNotes.value = '';
+      restoreActiveTimerUi();
+      renderHistory();
+
+      const historyTab = new bootstrap.Tab(document.getElementById('history-tab'));
+      historyTab.show();
+      showToast('Work entry saved.');
+    }
+
+    function updateTimerFromManualInputs() {
+      const manualStart = parseLocalDatetime(els.manualStart.value);
+      if (!manualStart) return;
+      state.activeTimer.startIso = manualStart.toISOString();
+      saveJson(STORAGE_KEYS.activeTimer, state.activeTimer);
+      updateTimerDisplay();
+    }
+
+    function restoreActiveTimerUi() {
+      const running = Boolean(state.activeTimer);
+      els.startBtn.classList.toggle('d-none', running);
+      els.stopBtn.classList.toggle('d-none', !running);
+      els.manualBtn.classList.toggle('d-none', !running);
+
+      [els.customerSelect, els.billingTo, els.laborRate].forEach(input => {
+        input.disabled = running;
+      });
+
+      if (running) {
+        els.customerSelect.value = state.activeTimer.customerId;
+        els.billingTo.value = state.activeTimer.billingTo;
+        els.laborRate.value = state.activeTimer.rate;
+        els.jobNotes.value = state.activeTimer.notes || '';
+        els.manualStart.value = toDatetimeLocal(new Date(state.activeTimer.startIso));
+        els.runningStatus.textContent = 'Timer running';
+        els.activeCustomerBadge.textContent = state.activeTimer.customerName;
+        els.timerSubtext.textContent = `Started ${formatDateTime(state.activeTimer.startIso)}`;
+      } else {
+        els.runningStatus.textContent = 'No timer running';
+        els.timerSubtext.textContent = 'Ready to start';
+        els.activeCustomerBadge.textContent = getSelectedCustomer()?.name || 'No customer selected';
+        els.timerDisplay.textContent = '00:00:00';
+        [els.customerSelect, els.billingTo, els.laborRate].forEach(input => {
+          input.disabled = false;
+        });
+      }
+
+      updateTimerDisplay();
+    }
+
+    function startTicker() {
+      if (state.tickInterval) clearInterval(state.tickInterval);
+      state.tickInterval = setInterval(updateTimerDisplay, 1000);
+      updateTimerDisplay();
+    }
+
+    function updateTimerDisplay() {
+      if (!state.activeTimer) return;
+
+      const start = parseLocalDatetime(els.manualStart.value) || new Date(state.activeTimer.startIso);
+      const end = parseLocalDatetime(els.manualEnd.value) || new Date();
+      const ms = Math.max(0, end - start);
+      els.timerDisplay.textContent = formatDuration(ms);
+
+      const currentRate = Number(els.laborRate.value || state.activeTimer.rate || 0);
+      const hours = ms / 36e5;
+      els.timerSubtext.textContent = `${hours.toFixed(2)} hours · estimated $${(hours * currentRate).toFixed(2)}`;
+    }
+
+    function saveCustomer(event) {
+      event.preventDefault();
+
+      const customer = {
+        id: els.editingCustomerId.value || uid(),
+        name: els.customerName.value.trim(),
+        phone: els.customerPhone.value.trim(),
+        address: els.customerAddress.value.trim(),
+        defaultRate: els.defaultRate.value,
+        defaultBilling: els.defaultBilling.value.trim(),
+        notes: els.customerNotes.value.trim()
+      };
+
+      if (!customer.name) return showToast('Customer name is required.');
+
+      const index = state.customers.findIndex(c => c.id === customer.id);
+      if (index >= 0) {
+        state.customers[index] = customer;
+      } else {
+        state.customers.push(customer);
+      }
+
+      saveJson(STORAGE_KEYS.customers, state.customers);
+      renderAll();
+      els.customerSelect.value = customer.id;
+      resetCustomerForm();
+      showToast('Customer saved.');
+    }
+
+    window.editCustomer = function editCustomer(id) {
+      const customer = state.customers.find(c => c.id === id);
+      if (!customer) return;
+
+      els.editingCustomerId.value = customer.id;
+      els.customerName.value = customer.name;
+      els.customerPhone.value = customer.phone || '';
+      els.customerAddress.value = customer.address || '';
+      els.defaultRate.value = customer.defaultRate || '';
+      els.defaultBilling.value = customer.defaultBilling || '';
+      els.customerNotes.value = customer.notes || '';
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.deleteCustomer = function deleteCustomer(id) {
+      if (state.activeTimer && state.activeTimer.customerId === id) {
+        showToast('Stop the active timer before deleting this customer.');
+        return;
+      }
+
+      const customer = state.customers.find(c => c.id === id);
+      if (!customer || !confirm(`Delete ${customer.name}? Existing history will remain.`)) return;
+
+      state.customers = state.customers.filter(c => c.id !== id);
+      saveJson(STORAGE_KEYS.customers, state.customers);
+      renderAll();
+      showToast('Customer deleted.');
+    };
+
+    function resetCustomerForm() {
+      els.customerForm.reset();
+      els.editingCustomerId.value = '';
+    }
+
+    window.deleteEntry = function deleteEntry(id) {
+      if (!confirm('Delete this work entry?')) return;
+      state.entries = state.entries.filter(entry => entry.id !== id);
+      saveJson(STORAGE_KEYS.entries, state.entries);
+      renderHistory();
+      showToast('Entry deleted.');
+    };
+
+    function clearHistory() {
+      if (!state.entries.length) return showToast('There is no history to clear.');
+      if (!confirm('Clear all saved work history? This cannot be undone.')) return;
+      state.entries = [];
+      saveJson(STORAGE_KEYS.entries, state.entries);
+      renderHistory();
+      showToast('History cleared.');
+    }
+
+    function exportCsv() {
+      if (!state.entries.length) return showToast('There is no history to export.');
+
+      const headers = ['Customer', 'Billing Category', 'Rate', 'Start', 'End', 'Hours', 'Total', 'Notes'];
+      const rows = state.entries.map(entry => [
+        entry.customerName,
+        entry.billingTo,
+        Number(entry.rate).toFixed(2),
+        formatDateTime(entry.startIso),
+        formatDateTime(entry.endIso),
+        entry.hours.toFixed(2),
+        entry.total.toFixed(2),
+        entry.notes || ''
+      ]);
+
+      const csv = [headers, ...rows]
+        .map(row => row.map(csvEscape).join(','))
+        .join('\n');
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `labor-hours-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    }
+
+    function getSelectedCustomer() {
+      return state.customers.find(customer => customer.id === els.customerSelect.value);
+    }
+
+    function customerExists(id) {
+      return state.customers.some(customer => customer.id === id);
+    }
+
+    function parseLocalDatetime(value) {
+      if (!value) return null;
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function toDatetimeLocal(date) {
+      const pad = number => String(number).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function formatDuration(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      return [hours, minutes, seconds].map(n => String(n).padStart(2, '0')).join(':');
+    }
+
+    function formatDateTime(iso) {
+      return new Date(iso).toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+    }
+
+    function csvEscape(value) {
+      const stringValue = String(value ?? '');
+      return `"${stringValue.replaceAll('"', '""')}"`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function showToast(message) {
+      els.toastMessage.textContent = message;
+      bootstrap.Toast.getOrCreateInstance(els.toast, { delay: 2600 }).show();
+    }
+  </script>
+</body>
+</html>
